@@ -36,6 +36,10 @@ gmp-place-autocomplete{width:100%;margin:0 0 8px;color-scheme:light}
 .empty{padding:26px 8px}
 .note{font-size:13px}
 .cm{margin:4px 0 0;font-style:italic}
+.cmt{margin:8px 0 0;padding:8px 10px;background:var(--bg);border-radius:12px}
+.cmh{font-size:12px;color:var(--mut)}
+.cmt .cm{margin:2px 0 0}
+.cmx{border:0;background:none;color:var(--mut);font:inherit;font-size:12px;cursor:pointer;padding:0;margin-top:4px}
 .sel{margin:0 0 8px;font-size:14px;color:var(--rose)}
 #login{text-align:center;padding:40px 0}
 .top{display:flex;justify-content:flex-end}
@@ -67,7 +71,7 @@ gmp-place-autocomplete{width:100%;margin:0 0 8px;color-scheme:light}
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getFirestore,collection,doc,setDoc,updateDoc,deleteDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getFirestore,collection,doc,setDoc,updateDoc,deleteDoc,onSnapshot,arrayUnion} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {FIREBASE_CONFIG,MAPS_KEY} from "./config.js";
 
 const $=i=>document.getElementById(i);
@@ -138,14 +142,35 @@ function who(p,uid){
   const e=h("div","who"),mine=uid===me.uid;
   e.appendChild(h("b","",nm(p,uid)+" "));
   e.appendChild(hearts(p,uid,mine));
-  const c=(p.comments&&p.comments[uid])||"";
-  if(mine){
-    const t=h("textarea");t.rows=2;t.value=c;t.placeholder="Yorumun… (yemek, ortam, anılar 💭)";
-    const b=h("button","btn alt","Yorumu kaydet");
-    b.onclick=async()=>{await upd(p.id,{["comments."+uid]:t.value.trim(),["who."+uid]:me.name});b.textContent="Kaydedildi ✓"};
-    e.append(t,b);
-  }else if(c)e.appendChild(h("p","cm","“"+c+"”"));
   return e;
+}
+function thread(p){
+  const w=h("div","who");
+  w.appendChild(h("b","","Yorumlar"));
+  const legacy=Object.entries(p.comments||{}).filter(([,t])=>t).map(([u,t])=>({uid:u,name:(p.who&&p.who[u])||"Sevgilim",text:t,ts:0,legacy:1}));
+  const items=[...legacy,...(p.thread||[])].sort((a,b)=>(a.ts||0)-(b.ts||0));
+  items.forEach(m=>{
+    const mine=m.uid===me.uid,r=h("div","cmt");
+    const when=m.ts?" · "+new Date(m.ts).toLocaleString("tr-TR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";
+    r.appendChild(h("div","cmh",(mine?"Sen":m.name)+when));
+    r.appendChild(h("p","cm",m.text));
+    if(mine&&!m.legacy){
+      const x=h("button","cmx","Sil");
+      x.onclick=()=>upd(p.id,{thread:(p.thread||[]).filter(y=>!(y.ts===m.ts&&y.uid===m.uid))});
+      r.appendChild(x);
+    }
+    w.appendChild(r);
+  });
+  const t=h("textarea");t.rows=2;t.placeholder="Yeni yorum yaz… (yemek, ortam, anılar 💭)";
+  const b=h("button","btn alt","Yorum ekle");
+  b.onclick=async()=>{
+    const v=t.value.trim();if(!v)return;
+    b.disabled=true;
+    await updateDoc(doc(db,"places",p.id),{thread:arrayUnion({uid:me.uid,name:me.name,text:v,ts:Date.now()}),["who."+me.uid]:me.name}).catch(fail);
+    b.disabled=false;t.value="";
+  };
+  w.append(t,b);
+  return w;
 }
 function render(){
   const L=$("list");L.textContent="";
@@ -169,6 +194,7 @@ function render(){
     if(tab==="done"){
       const ids=[...new Set([me.uid,...Object.keys(p.ratings||{}),...Object.keys(p.comments||{})])];
       ids.sort(a=>a===me.uid?-1:1).forEach(u=>c.appendChild(who(p,u)));
+      c.appendChild(thread(p));
     }
     L.appendChild(c);
   });

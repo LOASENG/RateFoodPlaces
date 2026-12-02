@@ -5,7 +5,7 @@ service cloud.firestore {
       allow read, write: if request.auth != null
         && request.auth.token.email in [
           "loaseng10@gmail.com",
-          "@gmail.com"
+          "senaercoban15@gmail.com"
         ];
     }
   }

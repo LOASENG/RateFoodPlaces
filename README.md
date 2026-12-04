@@ -1,4 +1,4 @@
-# Aşk Sofrası 💕
+# Kız Arkadaşınızla Gittiğiniz Mekanları Takip Uygulaması💕
 
 İkili mekan takip uygulaması. GitHub Pages + Firebase Firestore + Google Places.
 

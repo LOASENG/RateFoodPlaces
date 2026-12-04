@@ -3,7 +3,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Aşk Sofrası">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💕</text></svg>">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#e0476b">
 <title>Aşk Sofrası</title>
 <style>
 :root{--bg:#fff3f5;--card:#fff;--ink:#4a2530;--mut:#9a6f78;--rose:#e0476b;--soft:#fde1e7;--line:#f3c9d2;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -26,6 +29,15 @@ gmp-place-autocomplete{width:100%;margin:0 0 8px;color-scheme:light}
 .name{font-size:20px;margin:0;font-weight:bold}
 .area{color:var(--mut);font-size:14px;margin:0 0 8px}
 .avgp{margin:0 0 6px;color:var(--rose);font-weight:bold}
+.chead{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+.ctx{flex:1;min-width:0}
+.ctx .name{overflow-wrap:anywhere}
+.chev{flex:none;width:36px;height:36px;border:0;border-radius:50%;background:var(--soft);color:var(--ink);font-size:18px;cursor:pointer;transition:transform .2s}
+.chev.up{transform:rotate(180deg)}
+.cbody{margin-top:6px}
+.btn.again{background:var(--soft);color:var(--ink)}
+.btn.again.on{background:linear-gradient(135deg,#ff9a3c,#e0476b);color:#fff}
+.againnote{font-size:13px;color:var(--mut);margin:8px 0 0}
 .avg{text-align:center;background:var(--soft);font-size:18px}
 .who{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--line)}
 .who b{font-size:14px;color:var(--mut)}
@@ -172,6 +184,15 @@ function thread(p){
   w.append(t,b);
   return w;
 }
+const OPENKEY="ask-open";
+let open=new Set();
+try{open=new Set(JSON.parse(localStorage.getItem(OPENKEY)||"[]"))}catch(e){}
+function toggle(id){
+  open.has(id)?open.delete(id):open.add(id);
+  try{localStorage.setItem(OPENKEY,JSON.stringify([...open]))}catch(e){}
+  render();
+}
+const againIds=p=>Object.keys(p.again||{}).filter(u=>p.again[u]);
 function render(){
   const L=$("list");L.textContent="";
   const items=places.filter(p=>(p.status||"want")===tab).sort((a,b)=>(b.ts||0)-(a.ts||0));
@@ -181,24 +202,49 @@ function render(){
     if(all.length){const o=h("div","card avg");o.appendChild(h("b","","Genel ortalamanız: ♥ "+fmt(all.reduce((a,b)=>a+b.m,0)/all.length)+" / 5"));o.appendChild(h("div","note",all.length+" mekan puanlandı"));L.appendChild(o)}
   }
   items.forEach(p=>{
-    const c=h("div","card");
-    c.appendChild(h("p","name",p.name));
-    c.appendChild(h("p","area",p.address||""));
-    if(tab==="done"){const a=avg(p);if(a)c.appendChild(h("p","avgp","♥ "+fmt(a.m)+" / 5 · "+a.n+" kişi puanladı"))}
+    const c=h("div","card"),isOpen=open.has(p.id);
+    const hd=h("div","chead"),tx=h("div","ctx");
+    tx.appendChild(h("p","name",p.name));
+    tx.appendChild(h("p","area",p.address||""));
+    if(tab==="done"){
+      const meta=[],a=avg(p),n=againIds(p).length;
+      if(a)meta.push("♥ "+fmt(a.m)+" / 5");
+      if(n)meta.push("❤️‍🔥 "+n);
+      if(meta.length)tx.appendChild(h("p","avgp",meta.join("  ·  ")));
+    }
+    hd.appendChild(tx);
+    const chev=h("button","chev"+(isOpen?" up":""),"▾");
+    chev.setAttribute("aria-label",isOpen?"Daralt":"Genişlet");
+    chev.setAttribute("aria-expanded",String(isOpen));
+    chev.onclick=e=>{e.stopPropagation();toggle(p.id)};
+    hd.onclick=()=>toggle(p.id);
+    hd.appendChild(chev);c.appendChild(hd);
+    if(!isOpen){L.appendChild(c);return}
+    const body=h("div","cbody");
     const r=h("div","row");
     const m=h("a","btn","📍 Google Maps’te aç");m.href=mapUrl(p);m.target="_blank";m.rel="noopener";r.appendChild(m);
     if(tab==="want"){const g=h("button","btn alt","Gittik 💗");g.onclick=()=>{upd(p.id,{status:"done",visited:Date.now()});tab="done";sync()};r.appendChild(g)}
+    if(tab==="done"){
+      const ag=againIds(p),mineAg=!!(p.again&&p.again[me.uid]);
+      const ab=h("button","btn again"+(mineAg?" on":""),"❤️‍🔥 Tekrar gideriz"+(ag.length?" ("+ag.length+")":""));
+      ab.onclick=()=>upd(p.id,{["again."+me.uid]:!mineAg,["who."+me.uid]:me.name});
+      r.appendChild(ab);
+    }
     const d=h("button","btn alt",delArm===p.id?"Emin misin?":"Sil");
     d.onclick=()=>{if(delArm===p.id){delArm=null;deleteDoc(doc(db,"places",p.id)).catch(fail)}else{delArm=p.id;render()}};
-    r.appendChild(d);c.appendChild(r);
+    r.appendChild(d);body.appendChild(r);
     if(tab==="done"){
+      const ag=againIds(p);
+      if(ag.length)body.appendChild(h("p","againnote",ag.map(u=>nm(p,u)).join(" ve ")+" tekrar gitmek istiyor 🔥"));
       const ids=[...new Set([me.uid,...Object.keys(p.ratings||{}),...Object.keys(p.comments||{})])];
-      ids.sort(a=>a===me.uid?-1:1).forEach(u=>c.appendChild(who(p,u)));
-      c.appendChild(thread(p));
+      ids.sort(a=>a===me.uid?-1:1).forEach(u=>body.appendChild(who(p,u)));
+      body.appendChild(thread(p));
     }
+    c.appendChild(body);
     L.appendChild(c);
   });
 }
+
 const sync=()=>{$("t-want").className=tab==="want"?"on":"";$("t-done").className=tab==="done"?"on":"";render()};
 $("t-want").onclick=()=>{tab="want";sync()};
 $("t-done").onclick=()=>{tab="done";sync()};
